@@ -20,9 +20,11 @@
 """
 
 import os
+import sys
 import math
 import random
 import ctypes
+import traceback
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageDraw, ImageTk
@@ -50,6 +52,33 @@ button_win = None
 # ---------------------------------------------------------------------------
 # Вспомогательное
 # ---------------------------------------------------------------------------
+
+def wm_attr(win, *args):
+    """Надёжно ставим атрибуты окна: обходим разницу в сигнатурах
+    tkinter.Wm.attributes между версиями Python (*args / **kw)."""
+    try:
+        win.tk.call("wm", "attributes", win._w, *args)
+    except Exception:
+        pass
+
+
+def install_error_hook():
+    """Пишем traceback в error_log.txt рядом с exe и показываем окно."""
+    def hook(exc_type, exc, tb):
+        text = "".join(traceback.format_exception(exc_type, exc, tb))
+        try:
+            base = os.path.dirname(os.path.abspath(
+                sys.executable if getattr(sys, "frozen", False) else __file__))
+            with open(os.path.join(base, "error_log.txt"), "w", encoding="utf-8") as f:
+                f.write(text)
+        except Exception:
+            pass
+        try:
+            if root is not None:
+                messagebox.showerror("Ошибка", text[-1200:])
+        except Exception:
+            pass
+    sys.excepthook = hook
 
 def load_wallpaper(w, h):
     """Достаём текущие обои Windows через SystemParametersInfo."""
@@ -201,7 +230,7 @@ def stop_music():
 
 def show_black_then_peel():
     black = tk.Toplevel(root)
-    black.attributes(fullscreen=True, topmost=True)
+    wm_attr(black, "-fullscreen", True, "-topmost", True)
     black.configure(bg="black")
     black.lift()
     black.after(2000, lambda: (black.destroy(), open_peel(first=True)))
@@ -259,7 +288,7 @@ def open_peel(first=True):
     state["phase"] = "peel" if first else "peel2"
 
     peel_win = tk.Toplevel(root)
-    peel_win.attributes(fullscreen=True, topmost=True)
+    wm_attr(peel_win, "-fullscreen", True, "-topmost", True)
     peel_win.overrideredirect(True)
     peel_win.configure(bg="black")
 
@@ -328,7 +357,7 @@ def trigger_jumpscare():
         pass
 
     j = tk.Toplevel(root)
-    j.attributes(fullscreen=True, topmost=True)
+    wm_attr(j, "-fullscreen", True, "-topmost", True)
     j.configure(bg="black")
     face = scary.resize((W, H))
     frame = Image.new("RGB", (W, H), (0, 0, 0))
@@ -398,8 +427,8 @@ def show_broken_screen():
     state["phase"] = "broken"
 
     broken_win = tk.Toplevel(root)
-    broken_win.attributes(fullscreen=True, topmost=True,
-                          transparentcolor="magenta", alpha=0.92)
+    wm_attr(broken_win, "-fullscreen", True, "-topmost", True,
+            "-transparentcolor", "magenta", "-alpha", 0.92)
     broken_win.overrideredirect(True)
     broken_win.configure(bg="magenta")
     ph = make_broken_image()
@@ -411,8 +440,8 @@ def show_broken_screen():
     # еле заметная кнопка восстановления в правом верхнем углу
     button_win = tk.Toplevel(root)
     button_win.geometry("48x48+%d+10" % (W - 62))
-    button_win.attributes(topmost=True, alpha=0.24,
-                          transparentcolor="magenta")
+    wm_attr(button_win, "-topmost", True, "-alpha", 0.24,
+            "-transparentcolor", "magenta")
     button_win.overrideredirect(True)
     bimg = Image.new("RGB", (48, 48), (255, 0, 255))
     bd = ImageDraw.Draw(bimg)
@@ -448,7 +477,10 @@ def restore():
 
 def main():
     global root, W, H, wallpaper, scary
+    install_error_hook()
     root = tk.Tk()
+    root.report_callback_exception = lambda exc, val, tb: sys.excepthook(
+        type(val), val, tb)
     root.withdraw()
     W = root.winfo_screenwidth()
     H = root.winfo_screenheight()
